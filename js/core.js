@@ -109,14 +109,18 @@ function applyView(){glc.style.transform=`translate(${view.x}px,${view.y}px) sca
   $('zoomLbl').textContent=cur&&R&&R.last?Math.round(view.s*R.w/cur.w*100)+'%':'—';drawOverlay();positionHi();scheduleHi();}
 /* ---- full-resolution detail view ---- */
 let RH=null,hiState=null,hiTimer=null;const glHi=document.getElementById('glHi');
-const MOBILE_DEV=/Android|iPhone|iPad|Mobile/i.test(navigator.userAgent),TEX_CAP=MOBILE_DEV?8192:16384;
-function fullSource(ph){if(ph.full)return ph.full;const lim=Math.min(R.maxTex,TEX_CAP);const s=Math.min(1,lim/Math.max(ph.w,ph.h));
+const IS_IOS=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+const MOBILE_DEV=IS_IOS||/Android|iPhone|iPad|Mobile/i.test(navigator.userAgent),TEX_CAP=MOBILE_DEV?8192:16384;
+/* iPhone/iPad Safari refuses canvases over ~16.7M pixels and kills the page when memory runs out */
+const MAX_PX=IS_IOS?16e6:MOBILE_DEV?36e6:Infinity;
+function pxCap(w,h){return Math.min(1,Math.sqrt(MAX_PX/(w*h)));}
+function fullSource(ph){if(ph.full)return ph.full;const lim=Math.min(R.maxTex,TEX_CAP);const s=Math.min(1,lim/Math.max(ph.w,ph.h),pxCap(ph.w,ph.h));
   ph.full=(s===1&&ph.bm instanceof HTMLCanvasElement)?ph.bm:drawScaled(ph.bm,ph.w,ph.h,Math.max(ph.w,ph.h)*s);return ph.full;}
 function hiNeeded(){if(!cur||UI.fullPreview||tool==='crop'||!R||!R.last)return false;const dpr=window.devicePixelRatio||1;return R.w<cur.w-1&&view.s*dpr>1.02;}
 function hideHi(){glHi.style.display='none';hiState=null;}
 function renderHi(){clearTimeout(hiTimer);if(!hiNeeded()){hideHi();return;}
   if(!RH){try{RH=new Renderer(glHi);}catch(e){hideHi();return;}}
-  if(RH.photoUid!==cur.uid){RH.setSource(fullSource(cur),2048);RH.photoUid=cur.uid;}
+  if(RH.photoUid!==cur.uid){const old=photos.find(p=>p.uid===RH.photoUid);if(old&&old.full&&old.full!==old.bm){old.full.width=old.full.height=0;delete old.full;}RH.setSource(fullSource(cur),2048);RH.photoUid=cur.uid;}
   const Gf=geoMats(RH.w,RH.h,cur.params.geo,false);const k=Gf.outW/glc.width;const r=vw.getBoundingClientRect();
   let x0=-view.x/view.s*k,y0=-view.y/view.s*k,x1=(r.width-view.x)/view.s*k,y1=(r.height-view.y)/view.s*k;const pw=(x1-x0)*.06,ph=(y1-y0)*.06;
   x0=Math.max(0,Math.floor(x0-pw));y0=Math.max(0,Math.floor(y0-ph));x1=Math.min(Gf.outW,Math.ceil(x1+pw));y1=Math.min(Gf.outH,Math.ceil(y1+ph));

@@ -136,7 +136,7 @@ function buildExportForm(){const f=$('expForm');const E=UI.exp;f.innerHTML='';co
   controls.forEach(c=>c.sync());}
 function saveExp(){try{localStorage.setItem('darkroom.exp',JSON.stringify(UI.exp));}catch(e){}}
 function compose(src,E){const W=src.width,H=src.height;const b=E.border.on?Math.round(E.border.w/100*Math.max(W,H)):0;
-  const c=document.createElement('canvas');c.width=W+b*2;c.height=H+b*2;const x=c.getContext('2d');if(b){x.fillStyle=E.border.color;x.fillRect(0,0,c.width,c.height);}x.drawImage(src,b,b);
+  let c=src;if(b){c=document.createElement('canvas');c.width=W+b*2;c.height=H+b*2;}const x=c.getContext('2d');if(b){x.fillStyle=E.border.color;x.fillRect(0,0,c.width,c.height);x.drawImage(src,b,b);src.width=src.height=0;}
   if(E.wm.on){const px=Math.max(8,E.wm.size/100*H);const m=px*.9;const pos=E.wm.pos;x.globalAlpha=E.wm.op/100;
     const ax=pos[1]==='l'?b+m:pos[1]==='r'?b+W-m:b+W/2,ay=pos[0]==='t'?b+m:pos[0]==='b'?b+H-m:b+H/2;
     let lh=0,lw=0;if(wmLogo){lw=E.wm.logoSize/100*W;lh=lw*wmLogo.height/wmLogo.width;}
@@ -146,15 +146,31 @@ function compose(src,E){const W=src.width,H=src.height;const b=E.border.on?Math.
     if(lh){x.drawImage(wmLogo,alignX(lw),top,lw,lh);top+=lh+gap;}
     if(txt){x.fillStyle=E.wm.color;x.textBaseline='top';x.shadowColor='rgba(0,0,0,.35)';x.shadowBlur=px*.15;x.fillText(txt,alignX(tw),top);}x.globalAlpha=1;}
   return c;}
+/* free big GPU/canvas memory before a full-size export (phones, especially iPhone, reload the page when memory runs out) */
+function freeForExport(){if(RH){try{RH.dispose();}catch(e){}RH=null;hideHi();}
+  photos.forEach(p=>{if(p.full&&p.full!==p.bm){p.full.width=p.full.height=0;delete p.full;}});}
 async function renderPhoto(ph,E,maxLong){if(document.fonts)await document.fonts.ready;
   const G=geoMats(ph.w,ph.h,ph.params.geo,false);const lim=maxLong||(+E.size||Infinity);
-  const sc=Math.min(1,lim/Math.max(G.outW,G.outH),Math.min(R.maxTex,TEX_CAP)/Math.max(ph.w,ph.h));
+  const want=Math.min(1,lim/Math.max(G.outW,G.outH),Math.min(R.maxTex,TEX_CAP)/Math.max(ph.w,ph.h));
+  const sc=Math.min(want,pxCap(ph.w,ph.h),pxCap(G.outW,G.outH));if(!maxLong)renderPhoto.capped=sc<want-1e-6;
+  if(!maxLong&&MOBILE_DEV)freeForExport();
   const srcC=drawScaled(ph.bm,ph.w,ph.h,Math.max(ph.w,ph.h)*sc);
   if(ph.params.layers.some(l=>l.type==='image'))ph.params.layers.forEach(l=>l.img&&ensureImageSourceFor(l.img));
   const see=ph.params.baseHidden||ph.params.baseZ>0||!!ph.params.baseCut,tr=see&&/png|webp/.test(E.fmt||'');const oc=document.createElement('canvas');const r2=new Renderer(oc,{alpha:tr});
-  let flat;try{r2.setSource(srcC,maxLong?512:2048);r2.render(ph.params,{outSharp:maxLong?0:+E.os,bg:tr?1:2});flat=document.createElement('canvas');flat.width=oc.width;flat.height=oc.height;flat.getContext('2d').drawImage(oc,0,0);}finally{r2.dispose();}
+  const opts={outSharp:maxLong?0:+E.os,bg:tr?1:2};let flat;
+  try{r2.setSource(srcC,maxLong?512:2048);srcC.width=srcC.height=0;
+    let tiled=false;
+    if(!maxLong&&MOBILE_DEV){r2.render(ph.params,{...opts,region:[0,0,8,8]});const W=r2.last.outW,H=r2.last.outH;
+      if(W*H>4.5e6){tiled=true;flat=document.createElement('canvas');flat.width=W;flat.height=H;const fx=flat.getContext('2d');const T=2048,PAD=128;
+        const nx=Math.ceil(W/T),ny=Math.ceil(H/T);let n=0;
+        for(let y=0;y<H;y+=T)for(let x=0;x<W;x+=T){const tw=Math.min(T,W-x),th=Math.min(T,H-y),rx=Math.max(0,x-PAD),ry=Math.max(0,y-PAD),rw=Math.min(W,x+tw+PAD)-rx,rh=Math.min(H,y+th+PAD)-ry;
+          r2.render(ph.params,{...opts,region:[rx,ry,rw,rh]});fx.drawImage(oc,x-rx,y-ry,tw,th,x,y,tw,th);n++;
+          const st=$('expStatus');if(st&&st.dataset.base)st.textContent=st.dataset.base+` (${Math.round(n/(nx*ny)*100)}%)`;await nextFrame();}}}
+    if(!tiled){r2.render(ph.params,opts);flat=document.createElement('canvas');flat.width=oc.width;flat.height=oc.height;flat.getContext('2d').drawImage(oc,0,0);}}
+  finally{r2.dispose();oc.width=oc.height=0;}
   if(!maxLong&&E.up&&aiAvailable()){let inp=flat;if(Math.max(flat.width,flat.height)>2048)inp=drawScaled(flat,flat.width,flat.height,2048);
-    try{flat=await aiUpscale2x(inp,p=>{$('expStatus').textContent=`AI 업스케일 중… ${Math.round(p*100)}%`;});}catch(e){console.error(e);toast('AI 업스케일 실패 — 원래 크기로 저장해요');}}
+    try{const up=await aiUpscale2x(inp,p=>{$('expStatus').textContent=`AI 업스케일 중… ${Math.round(p*100)}%`;});if(up.width*up.height<=MAX_PX){if(inp!==flat)inp.width=inp.height=0;flat.width=flat.height=0;flat=up;}else{up.width=up.height=0;toast('이 기기에서는 더 크게 저장할 수 없어서 원래 크기로 저장해요');}}
+    catch(e){console.error(e);toast('AI 업스케일 실패 — 원래 크기로 저장해요');}}
   return compose(flat,E);}
 function ensureImageSourceFor(id){if(id.startsWith('photo:')&&!STORE.images.has(id)){const p=photos.find(x=>'photo:'+x.uid===id);if(p)STORE.images.set(id,p.prev);}}
 let prevTimer=null;
@@ -169,14 +185,21 @@ $('eCancel').onclick=()=>$('expModal').classList.remove('on');
 $('expModal').addEventListener('pointerdown',e=>{if(e.target.id==='expModal')$('expModal').classList.remove('on');});
 async function buildExport(){const E=UI.exp;const list=E.target==='cur'?[cur]:E.target==='sel'?photos.filter(p=>p.selected):photos.filter(visibleByFilter);
   if(!list.length){toast('내보낼 사진이 없어요 (선택한 사진 없음)');return null;}const files=[];const used=new Set();
-  for(let i=0;i<list.length;i++){$('expStatus').textContent=`처리 중… ${i+1}/${list.length}`;await nextFrame();
-    const c=await renderPhoto(list[i],E);const blob=await new Promise(r=>c.toBlob(r,E.fmt,E.q/100));if(!blob)throw new Error('인코딩 실패');
+  let capped=false;for(let i=0;i<list.length;i++){const st=$('expStatus');st.dataset.base=`처리 중… ${i+1}/${list.length}`;st.textContent=st.dataset.base;await nextFrame();
+    const c=await renderPhoto(list[i],E);capped=capped||renderPhoto.capped;$('expStatus').textContent=$('expStatus').dataset.base+' · 저장 파일 만드는 중';await nextFrame();
+    const blob=await new Promise(r=>c.toBlob(r,E.fmt,E.q/100));if(!blob)throw new Error('인코딩 실패 (사진이 너무 커요)');
     let nm=expName(list[i],i);while(used.has(nm))nm=nm.replace(/(\.\w+)$/,'_1$1');used.add(nm);files.push({name:nm,blob,w:c.width,h:c.height});c.width=c.height=1;}
-  $('expStatus').textContent='';return files;}
+  $('expStatus').textContent='';$('expStatus').dataset.base='';if(capped)toast(IS_IOS?'아이폰·아이패드 브라우저 한도 때문에 약 1,600만 화소로 줄여서 저장했어요':'기기 메모리 한도 때문에 조금 줄여서 저장했어요');return files;}
 $('eShare').onclick=async()=>{const b=$('eShare');b.disabled=true;try{const files=await buildExport();if(files){const ok=await shareFiles(files);if(ok)$('expModal').classList.remove('on');else toast('이 기기에서는 공유를 쓸 수 없어요. 내보내기를 눌러 저장하세요');}}
   catch(e){toast('내보내기 실패: '+(e.message||e));$('expStatus').textContent='';}b.disabled=false;};
+function iosSaveUI(files){const r=$('expResult');r.innerHTML='';const box=el('div','iossave');
+  const b1=el('button','btn full iosgo','📲 사진 앱에 저장 / 공유');b1.onclick=async()=>{const ok=await shareFiles(files);if(ok){$('expModal').classList.remove('on');r.innerHTML='';}else toast('공유를 열 수 없어요. 아래 \'파일로 저장\'을 써 주세요');};
+  const b2=el('button','btn full',files.length>1?'파일로 저장 (ZIP)':'파일로 저장 (파일 앱)');b2.onclick=async()=>{if(files.length===1)await saveFile(files[0].name,files[0].blob,files[0].blob.type);
+    else{const zf=[];for(const f of files)zf.push({name:f.name,data:new Uint8Array(await f.blob.arrayBuffer())});await saveFile(`lumenism_${files.length}장.zip`,makeZip(zf),'application/zip');}};
+  box.appendChild(el('div','note',`준비됐어요 (${files.length}장). 아래 버튼을 눌러 저장하세요. '사진 앱에 저장'에서 [이미지 저장]을 고르면 사진 앱에 들어가요.`));box.appendChild(b1);box.appendChild(b2);r.appendChild(box);b1.focus();}
 $('eGo').onclick=async()=>{const E=UI.exp;const go=$('eGo');go.disabled=true;
   try{const files=await buildExport();if(!files){go.disabled=false;return;}
+    if(IS_IOS&&!window.claude){iosSaveUI(files);go.disabled=false;return;}
     if(files.length===1){const ok=await saveFile(files[0].name,files[0].blob,E.fmt);if(ok)$('expModal').classList.remove('on');}
     else{const zf=[];for(const f of files)zf.push({name:f.name,data:new Uint8Array(await f.blob.arrayBuffer())});const ok=await saveFile(`lumenism_${files.length}장.zip`,makeZip(zf),'application/zip');if(ok)$('expModal').classList.remove('on');}}
   catch(e){toast('내보내기 실패: '+(e.message||e));$('expStatus').textContent='';}go.disabled=false;};
