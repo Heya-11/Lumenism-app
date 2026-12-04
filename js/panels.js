@@ -291,10 +291,20 @@ function buildLayers(){const b=el('div','pad');$('pLayers').appendChild(b);
         if(c.contains('up')){if(moveInStack(L,1)){syncUI();requestRender();commit('레이어 순서');}return;}
         if(c.contains('dn')){if(moveInStack(L,-1)){syncUI();requestRender();commit('레이어 순서');}return;}
         if(c.contains('del')){cur.selLayer=L.id;deleteLayer();return;}
-        if(isB){UI.baseSel=true;cur.selLayer=null;}else{UI.baseSel=false;cur.selLayer=L.id;}UI.layerCut=false;UI.olDraft=null;syncUI();updateModeUI();drawOverlay();};
+        if(UI.layerCrop&&UI.layerCrop!==L.id)layerCropEnd();if(isB){UI.baseSel=true;cur.selLayer=null;}else{UI.baseSel=false;cur.selLayer=L.id;}UI.layerCut=false;UI.olDraft=null;syncUI();updateModeUI();drawOverlay();};
       onDouble(r,e=>{if(e.target.closest('.ib'))return;if(isB)fitView();else{UI.baseSel=false;cur.selLayer=L.id;fitToSelected();}});l.appendChild(r);});
     const fr=el('div','grid2');fr.style.margin='4px 0';d.appendChild(fr);btn(fr,'선택한 것에 맞춰 보기',fitToSelected,'btn sm',{title:'화면만 움직여서 선택한 레이어(없으면 배경)를 꽉 차게 보여요 (Shift+Z) · 목록 항목을 두 번 눌러도 돼요'});btn(fr,'전체 보기',fitView,'btn sm');
     if(p.baseHidden||p.baseZ>0||p.baseCut){const h=el('div','hint','배경이 비는 곳은 체크무늬로 보여요. PNG·WebP로 저장하면 투명하게, JPEG는 흰색으로 저장돼요.');d.appendChild(h);}});
+  /* crop an image layer */
+  const crBox=group(b,()=>!!cur&&!UI.baseSel&&selLayer()?.type==='image');
+  crBox.appendChild(Object.assign(el('div','sub'),{textContent:'레이어 자르기'}));
+  const crRow=el('div','grid2');crRow.style.margin='2px 0 4px';crBox.appendChild(crRow);
+  const crB=el('button','btn');crB.textContent='자르기';crB.onclick=()=>{if(UI.layerCrop)layerCropEnd();else layerCropStart();};crRow.appendChild(crB);
+  const crR=el('button','btn');crR.textContent='자르기 초기화';crR.onclick=layerCropReset;crRow.appendChild(crR);
+  controls.push({sync(){crB.textContent=UI.layerCrop?'완료':'자르기';crB.classList.toggle('on',!!UI.layerCrop);crR.disabled=!selLayer()?.crop;}});
+  const crE=group(crBox,()=>!!UI.layerCrop);const chips=el('div','chips');crE.appendChild(chips);
+  LCROP_AR.forEach(([k,n])=>{const c=el('button','chip');c.textContent=n;c.onclick=()=>layerCropAspect(k);chips.appendChild(c);controls.push({sync(){c.classList.toggle('on',(UI.lcropAR||'free')===k);}});});
+  crE.appendChild(el('div','hint','사진 위에서 모서리·변을 끌어 범위를 정하고, 안쪽을 끌면 범위가 옮겨져요. 잘려 나갈 부분은 흐리게 보여요.'));
   /* cut-out: the selected image layer, or the background photo itself */
   const cutBox=group(b,()=>!!cur&&(UI.baseSel||selLayer()?.type==='image'));
   const ch=el('div','sub');cutBox.appendChild(ch);controls.push({sync(){ch.textContent=UI.baseSel?'배경 사진 따내기':'이미지 따내기';}});

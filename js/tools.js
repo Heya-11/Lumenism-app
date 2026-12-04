@@ -1,6 +1,6 @@
 "use strict";
 /* ================= tool switching / mode hints ================= */
-function setTool(t){if(!cur)return;const prev=tool;tool=t;UI.layerCut=false;UI.olDraft=null;UI.straighten=false;UI.guide=false;UI.pendingCreate=null;UI.pick=null;UI.tat=null;UI.ret.awaitSrc=false;
+function setTool(t){if(!cur)return;if(UI.layerCrop&&t!=='layers')layerCropEnd();const prev=tool;tool=t;UI.layerCut=false;UI.olDraft=null;UI.straighten=false;UI.guide=false;UI.pendingCreate=null;UI.pick=null;UI.tat=null;UI.ret.awaitSrc=false;
   $('tools').querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.tool===t));
   ['edit','crop','mask','retouch','layers','portrait'].forEach(k=>$('p'+k[0].toUpperCase()+k.slice(1)).classList.toggle('on',k===t));
   vw.dataset.tool=t;
@@ -17,6 +17,7 @@ function modeHint(){if(UI.pick)return{addFace:'못 찾은 얼굴의 한가운데
     return{heal:'고칠 곳을 클릭하세요 — 주변과 어울리게 자동으로 메워요',clone:'고칠 곳을 클릭하세요 — 다른 곳을 그대로 복사해요',redeye:'눈 중심에서 바깥으로 드래그하세요',fill:'지울 대상을 브러시로 칠하면 주변 내용으로 채워요'}[m];}
   if(UI.pick==='aisubject')return'선택할 피사체를 클릭하세요';
   if(tool==='portrait')return UI.pv?(MB.touch?'얼굴 탭 = 가리기/해제 · 끌어서 그리기 = 영역 가리기 · 그린 영역 탭 = 지우기':'얼굴 클릭 = 가리기/해제 · 드래그 = 영역 가리기 · 그린 영역 클릭 = 지우기'):UI.pe.on?`칠해서 ${PE_CH[UI.pe.c][0]} 범위 ${UI.pe.m==='add'?'더하기':'지우기'} · 두 손가락으로 이동`:UI.liq.mode!=='off'?'드래그해서 유동화 · [ ] 크기 · Space+드래그 이동':'';
+  if(tool==='layers'&&UI.layerCrop)return'모서리·변을 끌어 자를 범위를 정하고, 안쪽을 끌어 옮기세요 · Enter로 완료';
   if(tool==='layers'&&UI.layerCut)return UI.baseSel?'배경 사진에서 남길 부분을 테두리로 둘러 그리세요':'레이어에서 남길 부분을 테두리로 둘러 그리세요';
   if(tool==='layers')return selLayer()&&(selLayer().type==='image'||selLayer().type==='text')?'레이어를 드래그해서 옮기세요':'';
   return'';}
@@ -202,24 +203,25 @@ function newLayer(type){const n=cur.params.layers.filter(l=>l.type===type).lengt
   if(type==='text')Object.assign(L,{text:'텍스트를 입력하세요',font:'Noto Sans KR',size:6,color:'#ffffff',bold:true,shadow:true});
   if(type==='color')Object.assign(L,{color:'#ff8a3d',blend:'softlight',opacity:50});
   if(type==='adjust')Object.assign(L,{exp:0,con:0,sat:0,hue:0,invert:false});return L;}
-function addLayer(type,extra){UI.baseSel=false;UI.layerCut=false;const L=Object.assign(newLayer(type),extra||{});cur.params.layers.push(L);cur.selLayer=L.id;syncUI();requestRender();commit('레이어 추가: '+LAYER_N[type]);updateModeUI();}
+function addLayer(type,extra){if(UI.layerCrop)layerCropEnd();UI.baseSel=false;UI.layerCut=false;const L=Object.assign(newLayer(type),extra||{});cur.params.layers.push(L);cur.selLayer=L.id;syncUI();requestRender();commit('레이어 추가: '+LAYER_N[type]);updateModeUI();}
 const imageNames=new Map();
 async function addImageLayer(file){try{const bm=await createImageBitmap(file,{imageOrientation:'from-image'});const c=drawScaled(bm,bm.width,bm.height,Math.min(4096,R.maxTex||4096));const rw=bm.width/(cur.w||bm.width);bm.close&&bm.close();
     const id='file:'+uid('f');STORE.images.set(id,c);imageNames.set(id,file.name);addLayer('image',{img:id,rw:+rw.toFixed(5),name:file.name.replace(/\.[^.]+$/,'')});}
   catch(e){toast('이미지를 열지 못했어요');}}
 function imageSources(){const o=[];imageNames.forEach((n,id)=>o.push([id,'파일: '+n]));photos.forEach(p=>o.push(['photo:'+p.uid,'필름: '+p.name]));return o;}
 function ensureImageSource(id){let p=null;if(id&&id.startsWith('photo:')){p=photos.find(x=>'photo:'+x.uid===id);if(p&&!STORE.images.has(id))STORE.images.set(id,p.prev);}const L=selLayer();
-  if(L&&p&&cur)L.rw=+(p.w/cur.w).toFixed(5);if(L)delete L.imgOrig;if(R)R.layerTex.delete(L?.id);}
+  if(L&&p&&cur)L.rw=+(p.w/cur.w).toFixed(5);if(L){delete L.imgOrig;delete L.crop;}if(R)R.layerTex.delete(L?.id);}
 function layerStack(p){const z=clamp(p.baseZ|0,0,p.layers.length);const s=p.layers.slice();s.splice(z,0,'BASE');return s;}
 function setLayerStack(p,s){p.baseZ=s.indexOf('BASE');p.layers=s.filter(x=>x!=='BASE');}
 function moveInStack(item,dir){const p=cur.params,s=layerStack(p),i=s.indexOf(item),j=i+dir;if(i<0||j<0||j>=s.length)return false;s.splice(i,1);s.splice(j,0,item);setLayerStack(p,s);return true;}
-function deleteLayer(){const L=selLayer();if(!L)return;const a=cur.params.layers;if(a.indexOf(L)<(cur.params.baseZ|0))cur.params.baseZ--;a.splice(a.indexOf(L),1);cur.selLayer=a.length?a[a.length-1].id:null;syncUI();requestRender();commit('레이어 삭제');}
+function deleteLayer(){const L=selLayer();if(!L)return;if(UI.layerCrop===L.id)UI.layerCrop=null;const a=cur.params.layers;if(a.indexOf(L)<(cur.params.baseZ|0))cur.params.baseZ--;a.splice(a.indexOf(L),1);cur.selLayer=a.length?a[a.length-1].id:null;syncUI();requestRender();commit('레이어 삭제');}
 function dupLayer(){const L=selLayer();if(!L)return;const c=clone(L);c.id=uid('l');c.name=L.name+' 복사';c.x=Math.min(1,c.x+.03);c.y=Math.min(1,c.y+.03);
   const a=cur.params.layers;if(a.indexOf(L)<(cur.params.baseZ|0))cur.params.baseZ++;a.splice(a.indexOf(L)+1,0,c);cur.selLayer=c.id;syncUI();requestRender();commit('레이어 복제');}
 function layerCorners(L){const lr=R.last;const rc=R.layerRect(L,lr.outW,lr.outH);if(!rc)return null;const cx=L.x*lr.outW,cy=L.y*lr.outH,t=L.rot*Math.PI/180,c=Math.cos(t),s=Math.sin(t);
   return[[-1,-1],[1,-1],[1,1],[-1,1]].map(([a,b])=>{const x=a*rc.w/2,y=b*rc.h/2;return outToScreen(cx+c*x-s*y,cy+s*x+c*y);});}
 function inPoly(p,poly){let ins=false;for(let i=0,j=poly.length-1;i<poly.length;j=i++){const [xi,yi]=poly[i],[xj,yj]=poly[j];if(((yi>p[1])!==(yj>p[1]))&&(p[0]<(xj-xi)*(p[1]-yi)/(yj-yi)+xi))ins=!ins;}return ins;}
 function layerDown(mx,my){const ls=cur.params.layers;let target=null;const sl=selLayer();
+  if(UI.layerCrop){const L=ls.find(l=>l.id===UI.layerCrop);if(L)return layerCropDown(L,mx,my);UI.layerCrop=null;}
   if(UI.layerCut&&UI.baseSel){UI.olDraft=[[mx,my]];drawOverlay();
     return{move(x,y){const l=UI.olDraft[UI.olDraft.length-1];if(Math.hypot(x-l[0],y-l[1])<3)return;UI.olDraft.push([x,y]);drawOverlay();},
       up(){const pts=UI.olDraft;UI.olDraft=null;drawOverlay();baseOutlineCut(pts);}};}
@@ -268,7 +270,7 @@ function drawOverlay(){if(!cur||!R||!R.last){ov.innerHTML='';return;}let s='';co
     if(hoverPos&&!UI.space&&UI.ret.mode!=='redeye'){s+=`<circle cx="${hoverPos[0]}" cy="${hoverPos[1]}" r="${UI.ret.size}" fill="none" stroke="#fff" stroke-width="1.2"/>`;
       if(UI.ret.mode==='stamp'&&UI.ret.off){const u=screenToSrc(hoverPos[0],hoverPos[1]);const S=srcToScreen([u[0]+UI.ret.off[0],u[1]+UI.ret.off[1]]);s+=`<path d="M${S[0]-8} ${S[1]}H${S[0]+8}M${S[0]} ${S[1]-8}V${S[1]+8}" stroke="#fff" stroke-width="1.5"/>`;}}}
   else if(tool==='portrait')s+=portraitOverlay();
-  else if(tool==='layers'){if(UI.baseSel&&!UI.olDraft)s+=olSvg(baseCutShape(),srcToScreen);s+=layerCutAnimSvg();const Lr=selLayer();if(Lr&&Lr.visible&&(Lr.type==='image'||Lr.type==='text')){const cs=layerCorners(Lr);if(cs)s+=`<polygon points="${cs.map(p=>p.join(',')).join(' ')}" fill="none" stroke="#5aa2ff" stroke-width="1.5" stroke-dasharray="6 4"/>`;}}
+  else if(tool==='layers'){if(UI.layerCrop)s+=layerCropSvg();if(UI.baseSel&&!UI.olDraft)s+=olSvg(baseCutShape(),srcToScreen);s+=layerCutAnimSvg();const Lr=selLayer();if(Lr&&Lr.visible&&(Lr.type==='image'||Lr.type==='text')){const cs=layerCorners(Lr);if(cs)s+=`<polygon points="${cs.map(p=>p.join(',')).join(' ')}" fill="none" stroke="#5aa2ff" stroke-width="1.5" stroke-dasharray="6 4"/>`;}}
   if(UI.compare==='split'&&tool!=='crop'){const x=view.x+UI.splitX*glc.width*view.s,y0=Math.max(0,view.y),y1=Math.min(H,view.y+glc.height*view.s);
     s+=`<line x1="${x}" y1="${y0}" x2="${x}" y2="${y1}" stroke="#fff" stroke-width="1.5"/><circle cx="${x}" cy="${(y0+y1)/2}" r="9" fill="#fff"/><path d="M${x-4} ${(y0+y1)/2}l-3 0M${x+4} ${(y0+y1)/2}l3 0" stroke="#000"/>`;
     {const ty=UI.fsv?y1-16:y0+20;s+=`<text x="${x-10}" y="${ty}" text-anchor="end">보정 전</text><text x="${x+10}" y="${ty}">보정 후</text>`;}}

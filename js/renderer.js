@@ -230,7 +230,7 @@ class Renderer{
   imageTex(L){const src=STORE.images.get(L.img);if(!src)return null;let c=this.layerTex.get(L.id);
     if(c&&c.key===L.img)return c;if(c)this.gl.deleteTexture(c.tex);c={key:L.img,tex:this.tex(src.width,src.height,{src}),w:src.width,h:src.height};this.layerTex.set(L.id,c);return c;}
   layerRect(L,outW,outH){if(L.type==='text'){const c=this.textCanvas(L,outH);return{w:c.w*L.scale/100,h:c.h*L.scale/100,c};}
-    if(L.type==='image'){const c=this.imageTex(L);if(!c)return null;const w=(L.rw?this.w*L.rw:outW*.5)*L.scale/100;return{w,h:w*c.h/c.w,c};}return null;}
+    if(L.type==='image'){const c=this.imageTex(L);if(!c)return null;const w=(L.rw?this.w*L.rw:outW*.5)*L.scale/100,cr=L.crop;return cr?{w:w*cr.w,h:w*c.h/c.w*cr.h,c,crop:cr}:{w,h:w*c.h/c.w,c};}return null;}
   render(p,o={}){const gl=this.gl,cv=this.canvas,w=this.w,h=this.h;
     const G=geoMats(w,h,p.geo,o.cropMode);this.last={...G,w,h};const W=G.outW,H=G.outH;
     let [rx,ry,rw,rh]=o.region||[0,0,W,H];rx=Math.max(0,Math.min(W-1,rx));ry=Math.max(0,Math.min(H-1,ry));rw=Math.max(1,Math.min(rw,W-rx));rh=Math.max(1,Math.min(rh,H-ry));
@@ -325,8 +325,10 @@ class Renderer{
       if(isB){gl.uniform1i(this.u(Y,'uCutOn'),cutT?1:0);this.bindTex(Y,'uCut',2,cutT||this.empty);gl.uniformMatrix3fv(this.u(Y,'uGeo'),false,M3.col(M));gl.uniform1i(this.u(Y,'uType'),4);gl.uniform1i(this.u(Y,'uBlend'),0);gl.uniform1f(this.u(Y,'uOp'),1);gl.uniform1f(this.u(Y,'uSplit'),split);gl.uniform1i(this.u(Y,'uMType'),0);
         gl.drawArrays(gl.TRIANGLES,0,3);curT=tgtT;continue;}
       const onion=o.onion&&o.onion===L.id;gl.uniform1i(this.u(Y,'uType'),{image:0,text:1,color:2,adjust:3}[L.type]);gl.uniform1i(this.u(Y,'uBlend'),onion?BLEND_IDX.difference:(BLEND_IDX[L.blend]||0));
-      if(rect){const Xf=M3.chain([1,0,0,0,-1,1,0,0,1],M3.T(.5,.5),M3.S(1/rect.w,1/rect.h),M3.R(-L.rot*Math.PI/180),M3.T(-L.x*W,-L.y*H),B);
-        gl.uniformMatrix3fv(this.u(Y,'uXf'),false,M3.col(Xf));}
+      if(rect){const cr=rect.crop||{x:0,y:0,w:1,h:1},ed=o.lcrop===L.id&&L.type==='image';let rw2=rect.w,rh2=rect.h,cx=L.x*W,cy=L.y*H;
+        if(ed){rw2=rect.w/cr.w;rh2=rect.h/cr.h;const t=L.rot*Math.PI/180,c=Math.cos(t),s=Math.sin(t),vx=(cr.x+cr.w/2-.5)*rw2,vy=(cr.y+cr.h/2-.5)*rh2;cx-=c*vx-s*vy;cy-=s*vx+c*vy;}
+        const Xf=M3.chain([1,0,0,0,-1,1,0,0,1],M3.T(.5,.5),M3.S(1/rw2,1/rh2),M3.R(-L.rot*Math.PI/180),M3.T(-cx,-cy),B);
+        gl.uniformMatrix3fv(this.u(Y,'uXf'),false,M3.col(Xf));gl.uniform4f(this.u(Y,'uCrop'),cr.x,cr.y,cr.w,cr.h);gl.uniform1i(this.u(Y,'uCropEd'),ed?1:0);}
       gl.uniform1f(this.u(Y,'uOp'),onion?1:L.opacity/100);gl.uniform1f(this.u(Y,'uSplit'),split);gl.uniform1f(this.u(Y,'uOutAspect'),W/H);
       gl.uniform3fv(this.u(Y,'uColor'),hex3(L.color||'#ffffff'));
       gl.uniform4f(this.u(Y,'uAdj'),L.exp||0,(L.con||0)/100,(L.sat||0)/100,(L.hue||0)/360);gl.uniform1i(this.u(Y,'uAdjInv'),L.invert?1:0);

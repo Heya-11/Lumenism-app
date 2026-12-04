@@ -96,7 +96,7 @@ async function outlineAI(c){if(!c||c.type!=='outline'||!c.pts||!c.ai||(c.aiAid&&
 /* ---- layer cut-out with a drawn outline ---- */
 function screenToLayer(L,mx,my){const lr=R.last,rc=R.layerRect(L,lr.outW,lr.outH);if(!rc)return null;const o=screenToOut(mx,my);
   const dx=o[0]-L.x*lr.outW,dy=o[1]-L.y*lr.outH,t=L.rot*Math.PI/180,c=Math.cos(t),s=Math.sin(t);
-  return[(c*dx+s*dy)/rc.w+.5,(-s*dx+c*dy)/rc.h+.5];}
+  const cr=L.crop||{x:0,y:0,w:1,h:1};return[cr.x+((c*dx+s*dy)/rc.w+.5)*cr.w,cr.y+((-s*dx+c*dy)/rc.h+.5)*cr.h];}
 async function layerOutlineCut(L,screenPts){const src=STORE.images.get(L.img);if(!src)return;
   const poly=screenPts.map(p=>screenToLayer(L,p[0],p[1])).filter(Boolean);if(poly.length<6||olArea(poly)<.0004){toast('따낼 부분을 조금 더 크게 둘러 그려 주세요');return;}
   const O=UI.outline;busy(true,'테두리 안을 따내는 중…');await nextFrame();
@@ -171,7 +171,7 @@ function baseCutShape(){const bc=cur&&P().baseCut;if(!bc||!R)return null;let e=n
   if(bc.kind==='outline')e=R.olT&&R.olT.get('__base');else if(bc.kind==='ai'){const m=STORE.aimaps.get(bc.aid);if(m){if(baseCutEntry.key!==bc.aid)Object.assign(baseCutEntry,{key:bc.aid,data:m.data,w:m.w,h:m.h,contours:null});e=baseCutEntry;}}
   return e?olShape('base',e,bc.pts,R.last.w/R.last.h):null;}
 /* image layer cut: animate the drawn line onto the cut edge, then fade */
-function layerUvToScreen(L,uv){const lr=R.last,rc=R.layerRect(L,lr.outW,lr.outH);if(!rc)return[0,0];const t=L.rot*Math.PI/180,c=Math.cos(t),s=Math.sin(t);
+function layerUvToScreen(L,uv){const lr=R.last,rc=R.layerRect(L,lr.outW,lr.outH);if(!rc)return[0,0];const cr=L.crop;if(cr)uv=[(uv[0]-cr.x)/cr.w,(uv[1]-cr.y)/cr.h];const t=L.rot*Math.PI/180,c=Math.cos(t),s=Math.sin(t);
   const x=(uv[0]-.5)*rc.w,y=(uv[1]-.5)*rc.h;return outToScreen(L.x*lr.outW+c*x-s*y,L.y*lr.outH+s*x+c*y);}
 function layerCutAnimSvg(){const A=OLA.layer;if(!A)return'';const L=cur&&cur.params.layers.find(l=>l.id===A.lid);if(!L){delete OLA.layer;return'';}
   const now=performance.now(),t=Math.min(1,(now-A.t0)/450),e=1-Math.pow(1-t,3),fade=Math.max(0,Math.min(1,1-(now-A.t0-1400)/500));if(fade<=0){delete OLA.layer;return'';}

@@ -211,6 +211,7 @@ window.addEventListener('keydown',e=>{
   if(!cur||mod||e.altKey)return;const k=e.key;
   const tools={e:'edit',E:'edit',r:'crop',R:'crop',m:'mask',M:'mask',q:'retouch',Q:'retouch',l:'layers',L:'layers',f:'portrait',F:'portrait'};
   if(UI.fsv&&k==='Escape'){exitFs();return;}
+  if(UI.layerCrop&&(k==='Enter'||k==='Escape')){layerCropEnd();return;}
   if(k==='v'||k==='V'){if(UI.fsv)exitFs();else enterFs();return;}
   if(k==='Z'&&e.shiftKey){fitToSelected();return;}
   if(tool==='layers'&&/^Arrow/.test(k)&&!e.target.matches('input')){const L=selLayer();if(L&&(L.type==='image'||L.type==='text')){e.preventDefault();const st=e.shiftKey?10:1;

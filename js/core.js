@@ -79,7 +79,7 @@ const rnd4=v=>Math.round(v*1e4)/1e4;
 
 /* ================= render ================= */
 let rafPending=false,histTimer=null;
-function renderOpts(){const peOn=tool==='portrait'&&UI.pe.on;return{onion:tool==='layers'&&UI.onion?cur&&cur.selLayer:null,ovSel:peOn?PE_CH[UI.pe.c][2]:0,aiOv:(UI.aiOv&&tool!=='crop')||peOn,bypass:UI.compare==='before',split:(UI.compare==='split'&&tool!=='crop')?UI.splitX:-1,cropMode:tool==='crop',
+function renderOpts(){const peOn=tool==='portrait'&&UI.pe.on;return{lcrop:tool==='layers'&&UI.layerCrop||null,onion:tool==='layers'&&UI.onion?cur&&cur.selLayer:null,ovSel:peOn?PE_CH[UI.pe.c][2]:0,aiOv:(UI.aiOv&&tool!=='crop')||peOn,bypass:UI.compare==='before',split:(UI.compare==='split'&&tool!=='crop')?UI.splitX:-1,cropMode:tool==='crop',
   sel:tool==='mask'?cur.sel:null,overlay:tool==='mask'&&UI.showOverlay,clip:UI.clip};}
 function requestRender(){if(!cur||rafPending)return;rafPending=true;requestAnimationFrame(()=>{rafPending=false;doRender();});}
 function doRender(){if(!cur)return;const pw=glc.width,ph=glc.height;
