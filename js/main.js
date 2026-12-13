@@ -257,6 +257,6 @@ if(document.fonts)document.fonts.addEventListener&&document.fonts.addEventListen
 {const D=defaults(),DJ={c:JSON.stringify(D.curves),p:JSON.stringify(D.pcurve)};Object.assign(SEC_MOD,{'톤 곡선':()=>JSON.stringify(P().curves)!==DJ.c||JSON.stringify(P().pcurve)!==DJ.p,
   '듀오톤':()=>!!P().duo.on,'LUT (.cube)':()=>!!(P().lut&&P().lut.id),'하늘 교체 · 입체 조명':()=>!!(P().sky.on||P().light.on),'얼굴 가리기 (초상권 보호)':()=>!!(P().privacy.items||[]).length,
   '픽셀 유동화 (수동)':()=>!!(P().liquify||[]).length,'적용 범위 다듬기':()=>!!(P().portrait.edits||[]).length});}
-buildEdit();buildCrop();buildMask();buildRetouch();buildLayers();buildPortrait();buildLeft();injectAI();initFs();initMobile();initPWA();
+buildEdit();buildCrop();buildMask();buildRetouch();buildLayers();buildPortrait();buildLeft();injectAI();initFs();initMobile();initTether();initPWA();
 dynHooks.push(()=>{photos.forEach(thumbBadges);});
 setEmpty();

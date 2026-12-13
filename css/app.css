@@ -344,3 +344,16 @@ body.fsv .badge{top:auto;bottom:calc(18px + env(safe-area-inset-bottom));left:50
 .iossave{display:flex;flex-direction:column;gap:8px;margin-top:12px}
 .iossave .note{font-size:12px;color:var(--mut,#aaa);line-height:1.5}
 .iossave .iosgo{background:var(--acc,#3b82f6);color:#fff;border-color:transparent;padding:12px;font-size:15px;font-weight:600}
+/* camera USB tethering (app only) */
+.thbox{margin:4px 12px 10px;padding:10px;border:1px solid var(--line);border-radius:10px;background:rgba(255,255,255,.02)}
+.thh{font-size:13px;font-weight:600;margin-bottom:8px;display:flex;align-items:center;gap:6px}
+.thbeta{font-size:10px;font-weight:600;padding:1px 6px;border-radius:6px;background:rgba(255,211,77,.15);color:#ffd34d}
+.thstat{font-size:12px;color:var(--mut,#aaa);margin:6px 2px}
+body.th-on .thstat{color:#5ad18a}
+#thBtn.on{background:rgba(90,209,138,.12);border-color:rgba(90,209,138,.4)}
+.thchk{display:flex;gap:6px;align-items:center;font-size:12px;margin:4px 2px}
+.thhelp{margin-top:6px;font-size:12px}
+.thhelp summary{cursor:pointer;color:var(--mut,#aaa);padding:4px 0}
+.thhelp ol{margin:4px 0 4px 18px;padding:0;line-height:1.6}
+.thhelp p{margin:4px 0;line-height:1.5}
+#thLog{max-height:200px;overflow:auto;font-size:10.5px;line-height:1.4;background:#111;border-radius:6px;padding:6px;white-space:pre-wrap;margin:4px 0}
